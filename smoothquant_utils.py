@@ -115,8 +115,8 @@ def do_compile(model, use_autocast):
     return fn(model)
 
 
-def do_aoti_compile(model, model_inputs, use_autocast, save_path):
-    """Export → AOTI compile → package → load (matching smoothquant_example.py)."""
+def do_aoti_compile_and_package(model, model_inputs, use_autocast, save_path):
+    """Export a model and compile it into an AOTI package on disk."""
     inductor_config.cpp.enable_concat_linear = False
 
     import torch._export.utils as eu
@@ -125,10 +125,23 @@ def do_aoti_compile(model, model_inputs, use_autocast, save_path):
         with eu._disable_aten_to_metadata_assertions():
             exported = torch.export.export(m, args=model_inputs)
         torch._inductor.aoti_compile_and_package(exported, package_path=save_path)
-        return torch._inductor.aoti_load_package(save_path)
+        return save_path
 
     fn = optional_autocast(_export_and_compile, use_autocast)
     return fn(model)
+
+
+def do_aoti_load_package(save_path):
+    """Load a compiled AOTI package from disk."""
+    return torch._inductor.aoti_load_package(save_path)
+
+
+def do_aoti_compile(model, model_inputs, use_autocast, save_path):
+    """Export → AOTI compile → package → load (matching smoothquant_example.py)."""
+    do_aoti_compile_and_package(model, model_inputs, use_autocast, save_path)
+    aoti_model = do_aoti_load_package(save_path)
+    os.remove(save_path)  # clean up package file after loading
+    return aoti_model
 
 
 # ── Inference ─────────────────────────────────────────────────────────────────
@@ -137,3 +150,4 @@ def infer(model, model_inputs, use_autocast):
     """Run one forward pass with positional args: model(*model_inputs)."""
     fn = optional_autocast(lambda m, inp: m(*inp), use_autocast)
     return fn(model, model_inputs)
+

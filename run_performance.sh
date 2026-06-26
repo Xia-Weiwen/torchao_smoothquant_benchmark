@@ -5,10 +5,17 @@ CPU_NAME=$(lscpu | grep "Model name" | head -n 1 | awk -F: '{print $2}' | xargs)
 echo "Running on CPU: ${CPU_NAME}"
 
 rm -rf /tmp/torchinductor_`whoami`/* # clear Inductor cache
-n_cores=$(lscpu -p=CORE,SOCKET | grep -v '^#' | sort -u | wc -l)
-max_idx=$(( $n_cores - 1 ))
+physical_cpus=$(lscpu -p=CPU,CORE,SOCKET | awk -F, '!/^#/ { key=$2 "-" $3; if (!(key in seen)) { seen[key]=1; cpus = cpus (cpus ? "," : "") $1 } } END { print cpus }')
+numa_aware_aoti="${NUMA_AWARE_AOTI:-0}"
+socket_aware_aoti="${SOCKET_AWARE_AOTI:-0}"
 model_list="xlm-roberta-base bert-large-uncased distilbert-base-uncased"
-extra_args="--aoti --profile"
+extra_args="--aoti --profile --warmup 100 --active 200"
+if [[ "${numa_aware_aoti}" == "1" ]]; then
+    extra_args="${extra_args} --numa-aware-aoti"
+fi
+if [[ "${socket_aware_aoti}" == "1" ]]; then
+    extra_args="${extra_args} --socket-aware-aoti"
+fi
 cases=(
     "--quant-mode none"
     "--quant-mode none --autocast"
@@ -20,6 +27,7 @@ cases=(
 for model in ${model_list}; do
     for case in "${cases[@]}"; do
         echo "Running ${model} with case: ${case}"
-        taskset -c 0-${max_idx} python benchmark_performance.py --cpu-name "${CPU_NAME}" --model ${model} ${case} ${extra_args}
+        taskset -c "${physical_cpus}" python benchmark_performance.py --cpu-name "${CPU_NAME}" --model ${model} ${case} ${extra_args}
     done
 done
+
