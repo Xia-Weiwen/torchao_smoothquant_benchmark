@@ -8,7 +8,7 @@ rm -rf /tmp/torchinductor_`whoami`/* # clear Inductor cache
 physical_cpus=$(lscpu -p=CPU,CORE,SOCKET | awk -F, '!/^#/ { key=$2 "-" $3; if (!(key in seen)) { seen[key]=1; cpus = cpus (cpus ? "," : "") $1 } } END { print cpus }')
 numa_aware_aoti="${NUMA_AWARE_AOTI:-0}"
 socket_aware_aoti="${SOCKET_AWARE_AOTI:-1}"
-model_list="xlm-roberta-base bert-large-uncased distilbert-base-uncased"
+model_list="bert-large-uncased distilbert-base-uncased xlm-roberta-base"
 extra_args="--aoti --profile --warmup 100 --active 200"
 if [[ "${numa_aware_aoti}" == "1" ]]; then
     extra_args="${extra_args} --numa-aware-aoti"
